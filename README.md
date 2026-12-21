@@ -1,4 +1,5 @@
-# imam-biochem
+# main.py
+
 Bioinformatics and Chemoinformatics Web Application using Python, Streamlit and RDKit
 
 # 🧬 Imam BioChem 🧪
