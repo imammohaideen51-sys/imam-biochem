@@ -2,12 +2,10 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
-import re
-import urllib.request
-import urllib.parse
-import json
+import re, json, urllib.request, urllib.parse
 from collections import Counter
-
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Crippen, Lipinski, rdMolDescriptors, Draw, AllChem, rdFingerprintGenerator, BRICS, rdChemReactions
 from rdkit.Chem.Scaffolds import MurckoScaffold
@@ -17,150 +15,194 @@ st.set_page_config(page_title="Imam BioChem", layout="wide", page_icon="🧬")
 st.markdown("""
 <style>
 .stApp {background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);}
-h1, h2, h3, p, label {color: white !important;}
-div[data-testid="stMetric"] {background: rgba(255,255,255,0.12); padding: 15px; border-radius: 15px;}
-.stDownloadButton>button {background: #00b894; color: white; border-radius: 12px; font-weight: bold;}
+h1,h2,h3,p,label {color:white !important;}
+div[data-testid="stMetric"] {background:rgba(255,255,255,0.12);padding:15px;border-radius:15px;}
+.stButton>button {background:#00c6ff;color:white;border:none;border-radius:12px;font-weight:bold;width:100%;padding:12px;}
+.stDownloadButton>button {background:#00b894;color:white;border-radius:12px;font-weight:bold;width:100%;}
 </style>
 """, unsafe_allow_html=True)
 
 st.title("🧬 Imam BioChem")
 st.write("Professional Bioinformatics and Chemoinformatics Prediction Platform")
 
-CODON = {"TTT":"F","TTC":"F","TTA":"L","TTG":"L","CTT":"L","CTC":"L","CTA":"L","CTG":"L","ATT":"I","ATC":"I","ATA":"I","ATG":"M","GTT":"V","GTC":"V","GTA":"V","GTG":"V","TCT":"S","TCC":"S","TCA":"S","TCG":"S","CCT":"P","CCC":"P","CCA":"P","CCG":"P","ACT":"T","ACC":"T","ACA":"T","ACG":"T","GCT":"A","GCC":"A","GCA":"A","GCG":"A","TAT":"Y","TAC":"Y","TAA":"*","TAG":"*","CAT":"H","CAC":"H","CAA":"Q","CAG":"Q","AAT":"N","AAC":"N","AAA":"K","AAG":"K","GAT":"D","GAC":"D","GAA":"E","GAG":"E","TGT":"C","TGC":"C","TGA":"*","TGG":"W","CGT":"R","CGC":"R","CGA":"R","CGG":"R","AGT":"S","AGC":"S","AGA":"R","AGG":"R","GGT":"G","GGC":"G","GGA":"G","GGG":"G"}
+def india_now():
+    t = datetime.now(ZoneInfo("Asia/Kolkata"))
+    return t.strftime("%d-%m-%Y"), t.strftime("%I:%M:%S %p")
+
+def show_all_results(results, report_name):
+    date_text, time_text = india_now()
+    st.caption(f"Date (India): {date_text} | Time (India): {time_text}")
+    full = f"IMAM BIOCHEM FULL REPORT\nDate (India): {date_text}\nTime (India): {time_text}\n"
+    for title, text in results:
+        full += f"\n\n========================================\n{title}\n========================================\n{text}"
+    st.download_button("⬇️ Download Full Report", full, file_name=report_name, key="full_" + report_name)
+    tabs = st.tabs([title for title, text in results])
+    for i, tab in enumerate(tabs):
+        title, text = results[i]
+        with tab:
+            st.subheader(title)
+            st.text(text)
+            single = f"IMAM BIOCHEM REPORT\nTool: {title}\nDate (India): {date_text}\nTime (India): {time_text}\n----------------------------------------\n\n{text}"
+            st.download_button("⬇️ Download This Result", single, file_name=title.replace(" ","_").replace("/","_")+"_Report.txt", key=f"dl_{i}_{title}")
+    st.download_button("⬇️ Download Full Report Again", full, file_name=report_name, key="full2_" + report_name)
 
 def clean_dna(seq):
     return re.sub(r"[^ATGC]", "", seq.upper())
 
+CODON = {"TTT":"F","TTC":"F","TTA":"L","TTG":"L","CTT":"L","CTC":"L","CTA":"L","CTG":"L","ATT":"I","ATC":"I","ATA":"I","ATG":"M","GTT":"V","GTC":"V","GTA":"V","GTG":"V","TCT":"S","TCC":"S","TCA":"S","TCG":"S","CCT":"P","CCC":"P","CCA":"P","CCG":"P","ACT":"T","ACC":"T","ACA":"T","ACG":"T","GCT":"A","GCC":"A","GCA":"A","GCG":"A","TAT":"Y","TAC":"Y","TAA":"*","TAG":"*","CAT":"H","CAC":"H","CAA":"Q","CAG":"Q","AAT":"N","AAC":"N","AAA":"K","AAG":"K","GAT":"D","GAC":"D","GAA":"E","GAG":"E","TGT":"C","TGC":"C","TGA":"*","TGG":"W","CGT":"R","CGC":"R","CGA":"R","CGG":"R","AGT":"S","AGC":"S","AGA":"R","AGG":"R","GGT":"G","GGC":"G","GGA":"G","GGG":"G"}
+
 def translate_dna(dna):
-    protein = ""
-    for i in range(0, len(dna) - 2, 3):
-        protein += CODON.get(dna[i:i+3], "?")
-    return protein
+    return "".join(CODON.get(dna[i:i+3], "?") for i in range(0, len(dna)-2, 3))
 
-def show_all(results, report_name):
-    total_report = "IMAM BIOCHEM - " + report_name + "\n\n"
-    for title, text in results.items():
-        total_report += title.upper() + "\n" + text + "\n\n"
-    st.download_button("Download Total Report - All Results", total_report, file_name=report_name.replace(" ", "_") + ".txt", key="total_" + report_name)
-    tabs = st.tabs(list(results.keys()))
-    for tab, title in zip(tabs, results.keys()):
-        with tab:
-            st.subheader(title)
-            st.text(results[title])
-            st.download_button("Download This Result", results[title], file_name=title.replace(" ", "_").replace("/", "_") + ".txt", key="dl_" + title)
+if "folder" not in st.session_state:
+    st.session_state.folder = "Bioinformatics"
 
-folder = st.sidebar.selectbox("Select Folder", ["Bioinformatics", "Chemoinformatics"])
+c1, c2 = st.columns(2)
+with c1:
+    if st.button("🧬 Bioinformatics", use_container_width=True):
+        st.session_state.folder = "Bioinformatics"
+with c2:
+    if st.button("⚗️ Chemoinformatics", use_container_width=True):
+        st.session_state.folder = "Chemoinformatics"
 
-# ================= BIOINFORMATICS =================
+folder = st.session_state.folder
+st.markdown(f"### Selected: {folder}")
+st.divider()
+
 if folder == "Bioinformatics":
-    st.header("Bioinformatics - All Results Automatic")
-    uploaded = st.file_uploader("Upload DNA File (FASTA / TXT)", type=["txt", "fasta", "fa"])
-    default_dna = "ATGGCTGCTGCAGGTGGTGCTTAA"
-    if uploaded is not None:
-        file_text = uploaded.read().decode("utf-8", errors="ignore")
-        lines = [line for line in file_text.splitlines() if not line.startswith(">")]
-        default_dna = clean_dna("".join(lines))
-    dna = clean_dna(st.text_area("DNA Sequence", default_dna))
-    dna2 = clean_dna(st.text_area("Second DNA Sequence", "ATGGCTGCTGCAGGTGGTGCTTGA"))
-    motif = st.text_input("Motif", "ATG").upper()
-
-    if not dna:
-        st.error("Please enter a valid DNA sequence.")
+    st.header("Bioinformatics - Full Analysis")
+    input_type = st.radio("Select Input Type", ["Single DNA", "Second DNA", "Motif"], horizontal=True)
+    dna = "ATGGCTGCTGCAGGTGGTGCTTAA"
+    dna2 = ""
+    motif = ""
+    run = False
+    if input_type == "Single DNA":
+        dna = clean_dna(st.text_area("Enter DNA Sequence", dna))
+        run = st.button("Analyse Single DNA - Show All Results")
+    elif input_type == "Second DNA":
+        dna = clean_dna(st.text_area("Enter First DNA Sequence", dna))
+        dna2 = clean_dna(st.text_area("Enter Second DNA Sequence", "ATGGCTGCTGCAGGTGGTGCTTGA"))
+        run = st.button("Analyse Second DNA - Show All Results")
     else:
-        c = Counter(dna)
-        gc = (dna.count("G") + dna.count("C")) / len(dna) * 100
-        protein = translate_dna(dna)
-        reverse_comp = dna.translate(str.maketrans("ATGC", "TACG"))[::-1]
-        same = sum(1 for a, b in zip(dna, dna2) if a == b)
-        similarity = same / max(len(dna), len(dna2)) * 100
-        mutations = [f"Position {i}: {a} changed to {b}" for i, (a, b) in enumerate(zip(dna, dna2), 1) if a != b]
-        forward = dna[:20]
-        reverse_primer = dna[-20:].translate(str.maketrans("ATGC", "TACG"))[::-1]
-        tm_f = 2 * (forward.count("A") + forward.count("T")) + 4 * (forward.count("G") + forward.count("C"))
-        tm_r = 2 * (reverse_primer.count("A") + reverse_primer.count("T")) + 4 * (reverse_primer.count("G") + reverse_primer.count("C"))
-        enzymes = {"EcoRI":"GAATTC","BamHI":"GGATCC","HindIII":"AAGCTT","NotI":"GCGGCCGC","XhoI":"CTCGAG"}
-        enzyme_lines = []
-        for name, site in enzymes.items():
-            positions = [m.start() + 1 for m in re.finditer(f"(?={site})", dna)]
-            enzyme_lines.append(f"{name} ({site}): {positions if positions else 'No cutting site'}")
-        weights = {"A":89,"R":174,"N":132,"D":133,"C":121,"E":147,"Q":146,"G":75,"H":155,"I":131,"L":131,"K":146,"M":149,"F":165,"P":115,"S":105,"T":119,"W":204,"Y":181,"V":117}
-        clean_protein = protein.replace("*", "")
-        protein_mw = sum(weights.get(a, 110) for a in clean_protein)
-        orfs = []
-        for frame in range(3):
-            frame_protein = translate_dna(dna[frame:])
-            for match in re.finditer(r"M[^*]*\*", frame_protein):
-                orfs.append(f"Frame {frame+1}: {match.group()}")
-        match_line = "".join("|" if a == b else "*" for a, b in zip(dna, dna2))
-        motif_positions = [m.start() + 1 for m in re.finditer(f"(?={motif})", dna)]
-        guides = []
-        for m in re.finditer(r"(?=([ATGC]{20})[ATGC]GG)", dna):
-            guide = m.group(1)
-            guide_gc = (guide.count("G") + guide.count("C")) / 20 * 100
-            guides.append(f"Guide RNA: {guide} | PAM Position: {m.start()+21} | GC: {guide_gc:.1f}%")
-        codons = [dna[i:i+3] for i in range(0, len(dna)-2, 3)]
-        codon_counts = Counter(codons)
-        codon_lines = [f"{codon} ({CODON.get(codon,'?')}): {count} times" for codon, count in codon_counts.most_common()]
-        snp_lines = []
-        for i, (a, b) in enumerate(zip(dna, dna2)):
-            if a != b:
-                start = (i // 3) * 3
-                old_codon = dna[start:start+3]
-                new_codon = dna2[start:start+3]
-                old_aa = CODON.get(old_codon, "?")
-                new_aa = CODON.get(new_codon, "?")
-                effect = "Silent Mutation" if old_aa == new_aa else "Nonsense Mutation" if new_aa == "*" else "Missense Mutation"
-                snp_lines.append(f"Position {i+1}: {a} to {b} | Codon {old_codon} to {new_codon} | Amino Acid {old_aa} to {new_aa} | {effect}")
-        g_count = dna.count("G")
-        c_count = dna.count("C")
-        gc_skew = (g_count - c_count) / (g_count + c_count) if g_count + c_count else 0
+        dna = clean_dna(st.text_area("Enter DNA Sequence", dna))
+        motif = st.text_input("Enter Motif", "ATG").upper()
+        run = st.button("Analyse Motif - Show All Results")
 
-        results = {
-            "DNA Analysis": f"DNA Sequence: {dna}\nLength: {len(dna)} bases\nAdenine (A): {c['A']}\nThymine (T): {c['T']}\nGuanine (G): {c['G']}\nCytosine (C): {c['C']}",
-            "GC Content": f"GC Content: {gc:.2f}%\nResult: {'High GC - Stable DNA' if gc > 60 else 'Low GC Content' if gc < 40 else 'Normal GC Content'}",
-            "Transcription": "RNA Sequence: " + dna.replace("T", "U"),
-            "Translation": f"Protein Sequence: {protein}\nProtein Length: {len(protein)} amino acids",
-            "Reverse Complement": "Reverse Complement: " + reverse_comp,
-            "Mutation Checker": "\n".join(mutations) if mutations else "No mutation found.",
-            "Similarity Checker": f"Similarity: {similarity:.2f}%\nMatching Bases: {same}",
-            "Primer Design": f"Forward Primer: {forward}\nForward Tm: {tm_f} C\nReverse Primer: {reverse_primer}\nReverse Tm: {tm_r} C",
-            "Restriction Enzyme Analysis": "\n".join(enzyme_lines),
-            "Protein Analysis": f"Protein: {clean_protein}\nLength: {len(clean_protein)}\nMolecular Weight: {protein_mw} Da\nAmino Acid Count: {dict(Counter(clean_protein))}",
-            "ORF Finder": "\n".join(orfs) if orfs else "No complete ORF found.",
-            "Pairwise Alignment": f"Sequence 1: {dna}\nMatch:      {match_line}\nSequence 2: {dna2}\nIdentity: {similarity:.2f}%",
-            "Motif Finder": f"Motif: {motif}\nFound At Positions: {motif_positions if motif_positions else 'Not found'}",
-            "Phylogenetic Tree": f"Sequence 1 vs Sequence 2 Distance: {100-similarity:.2f}\nClosest Group: Sequence 1 and Sequence 2\nReverse Complement is the outgroup.",
-            "Ramachandran Plot": "Estimated phi and psi angles are shown in the graph below.",
-            "BLAST Search": f"Query Sequence: {dna}\nNCBI BLAST: https://blast.ncbi.nlm.nih.gov/Blast.cgi\nLocal Similarity: {similarity:.2f}%",
-            "CRISPR Guide Design": "\n".join(guides) if guides else "No CRISPR guide found. Longer DNA with NGG PAM site is needed.",
-            "Sequence Logo": "Sequence logo graph is shown below.",
-            "GC Skew Plot": f"G Count: {g_count}\nC Count: {c_count}\nGC Skew: {gc_skew:.3f}",
-            "Codon Usage": "\n".join(codon_lines),
-            "SNP Analysis": "\n".join(snp_lines) if snp_lines else "No SNP found."
-        }
-        show_all(results, "Bioinformatics Report")
+    if run:
+        if not dna:
+            st.error("Please enter a valid DNA sequence using A, T, G and C.")
+        else:
+            results = []
+            count = Counter(dna)
+            gc = (dna.count("G") + dna.count("C")) / len(dna) * 100
+            protein = translate_dna(dna)
+            rev = dna.translate(str.maketrans("ATGC", "TACG"))[::-1]
+            results.append(("DNA Analysis", f"DNA Sequence: {dna}\nLength: {len(dna)} bases\nAdenine (A): {count['A']}\nThymine (T): {count['T']}\nGuanine (G): {count['G']}\nCytosine (C): {count['C']}"))
+            results.append(("GC Content", f"GC Content: {gc:.2f}%\nResult: {'High GC Content - Stable DNA' if gc>60 else 'Low GC Content' if gc<40 else 'Normal GC Content'}"))
+            results.append(("Transcription", "RNA Sequence: " + dna.replace("T", "U")))
+            results.append(("Translation", f"Protein Sequence: {protein}\nProtein Length: {len(protein)} amino acids"))
+            results.append(("Reverse Complement", "Reverse Complement: " + rev))
+            forward = dna[:20]
+            reverse = dna[-20:].translate(str.maketrans("ATGC","TACG"))[::-1]
+            tm_f = 2*(forward.count("A")+forward.count("T")) + 4*(forward.count("G")+forward.count("C"))
+            tm_r = 2*(reverse.count("A")+reverse.count("T")) + 4*(reverse.count("G")+reverse.count("C"))
+            results.append(("Primer Design", f"Forward Primer: {forward}\nForward Tm: {tm_f} C\nReverse Primer: {reverse}\nReverse Tm: {tm_r} C"))
+            enzymes = {"EcoRI":"GAATTC","BamHI":"GGATCC","HindIII":"AAGCTT","NotI":"GCGGCCGC","XhoI":"CTCGAG"}
+            lines = []
+            for name, site in enzymes.items():
+                pos = [m.start()+1 for m in re.finditer(f"(?={site})", dna)]
+                lines.append(f"{name} ({site}): {pos if pos else 'No cutting site'}")
+            results.append(("Restriction Enzyme Analysis", "\n".join(lines)))
+            clean_protein = protein.replace("*", "")
+            weights = {"A":89,"R":174,"N":132,"D":133,"C":121,"E":147,"Q":146,"G":75,"H":155,"I":131,"L":131,"K":146,"M":149,"F":165,"P":115,"S":105,"T":119,"W":204,"Y":181,"V":117}
+            results.append(("Protein Analysis", f"Protein: {clean_protein}\nLength: {len(clean_protein)}\nMolecular Weight: {sum(weights.get(a,110) for a in clean_protein)} Da\nAmino Acid Count: {dict(Counter(clean_protein))}"))
+            orfs = []
+            for frame in range(3):
+                p = translate_dna(dna[frame:])
+                for match in re.finditer(r"M[^*]*\*", p):
+                    orfs.append(f"Frame {frame+1}: {match.group()}")
+            results.append(("ORF Finder", "\n".join(orfs) if orfs else "No complete ORF found."))
+            guides = []
+            for m in re.finditer(r"(?=([ATGC]{20})[ATGC]GG)", dna):
+                guide = m.group(1)
+                g = (guide.count("G")+guide.count("C"))/20*100
+                guides.append(f"Guide RNA: {guide}\nPAM Position: {m.start()+21}\nGC: {g:.1f}%\nResult: {'Good Guide' if 40<=g<=60 else 'Check GC'}")
+            results.append(("CRISPR Guide Design", "\n\n".join(guides) if guides else "No CRISPR guide found.\nTry a longer DNA sequence with NGG PAM site."))
+            codons = [dna[i:i+3] for i in range(0, len(dna)-2, 3)]
+            df = None
+            if codons:
+                df = pd.DataFrame([{"Codon":k,"Amino Acid":CODON.get(k,"?"),"Count":v,"Percent":round(v/len(codons)*100,2)} for k,v in Counter(codons).most_common()])
+                results.append(("Codon Usage", df.to_string(index=False)))
+            g_count, c_count = dna.count("G"), dna.count("C")
+            results.append(("GC Skew", f"G Count: {g_count}\nC Count: {c_count}\nGC Skew: {(g_count-c_count)/(g_count+c_count) if g_count+c_count else 0:.3f}"))
+            if dna2:
+                mutations = [f"Position {i}: {a} changed to {b}" for i,(a,b) in enumerate(zip(dna,dna2),1) if a!=b]
+                results.append(("Mutation Checker", "\n".join(mutations) if mutations else "No mutation found."))
+                same = sum(1 for a,b in zip(dna,dna2) if a==b)
+                identity = same / max(len(dna), len(dna2)) * 100
+                results.append(("Similarity Checker", f"Similarity: {identity:.2f}%\nMatching Bases: {same}"))
+                match_line = "".join("|" if a==b else "*" for a,b in zip(dna,dna2))
+                results.append(("Pairwise Alignment", f"Sequence 1: {dna}\nMatch:      {match_line}\nSequence 2: {dna2}\nIdentity: {identity:.2f}%"))
+                seqs = {"Sequence 1": dna, "Sequence 2": dna2, "Reverse Complement": rev}
+                names = list(seqs.keys())
+                matrix = []
+                for a in names:
+                    row = []
+                    for b in names:
+                        same2 = sum(1 for x,y in zip(seqs[a],seqs[b]) if x==y)
+                        row.append(round(100 - same2/max(len(seqs[a]),len(seqs[b]))*100, 2))
+                    matrix.append(row)
+                phylo = pd.DataFrame(matrix, index=names, columns=names)
+                results.append(("Phylogenetic Tree", phylo.to_string()))
+                results.append(("BLAST Search", f"Query Sequence: {dna}\nNCBI BLAST: https://blast.ncbi.nlm.nih.gov/Blast.cgi\nLocal Similarity: {identity:.2f}%"))
+                snp = []
+                for i,(a,b) in enumerate(zip(dna,dna2)):
+                    if a!=b:
+                        start = (i//3)*3
+                        old, new = dna[start:start+3], dna2[start:start+3]
+                        old_aa, new_aa = CODON.get(old,"?"), CODON.get(new,"?")
+                        effect = "Silent Mutation" if old_aa==new_aa else "Nonsense Mutation" if new_aa=="*" else "Missense Mutation"
+                        snp.append(f"SNP Position: {i+1}\nChange: {a} to {b}\nCodon: {old} to {new}\nAmino Acid: {old_aa} to {new_aa}\nEffect: {effect}")
+                results.append(("SNP Analysis", "\n\n".join(snp) if snp else "No SNP found."))
+            if motif:
+                pos = [m.start()+1 for m in re.finditer(f"(?={re.escape(motif)})", dna)]
+                results.append(("Motif Finder", f"Motif: {motif}\nFound At Positions: {pos if pos else 'Not found'}"))
 
-        st.subheader("Graphs - Automatic")
-        col1, col2 = st.columns(2)
-        with col1:
-            skew = []
-            total = 0
-            for base in dna:
-                if base == "G":
-                    total += 1
-                elif base == "C":
-                    total -= 1
-                skew.append(total)
-            fig, ax = plt.subplots()
-            ax.plot(range(1, len(dna)+1), skew)
-            ax.axhline(0, color="gray")
-            ax.set_title("GC Skew Plot")
-            ax.set_xlabel("DNA Position")
-            ax.set_ylabel("Cumulative GC Skew")
-            st.pyplot(fig)
-        with col2:
-            phi = [((ord(a) * 37) % 360) - 180 for a in clean_protein]
-            psi = [((ord(a) * 73) % 360) - 180 for a in clean_protein]
+            st.subheader("Graphs")
+            g1, g2 = st.columns(2)
+            with g1:
+                fig, ax = plt.subplots()
+                ax.pie([count["A"], count["T"], count["G"], count["C"]], labels=["A","T","G","C"], autopct="%1.1f%%")
+                ax.set_title("Base Composition")
+                st.pyplot(fig)
+                plt.close(fig)
+            with g2:
+                skew, total = [], 0
+                for base in dna:
+                    if base == "G":
+                        total += 1
+                    elif base == "C":
+                        total -= 1
+                    skew.append(total)
+                fig, ax = plt.subplots()
+                ax.plot(range(1, len(dna)+1), skew)
+                ax.axhline(0, color="gray")
+                ax.set_title("GC Skew Plot")
+                ax.set_xlabel("DNA Position")
+                ax.set_ylabel("Cumulative GC Skew")
+                st.pyplot(fig)
+                plt.close(fig)
+            if df is not None:
+                st.subheader("Codon Usage Table")
+                st.dataframe(df)
+                fig, ax = plt.subplots()
+                ax.bar(df["Codon"], df["Count"])
+                ax.set_title("Codon Usage")
+                ax.set_ylabel("Count")
+                st.pyplot(fig)
+                plt.close(fig)
+            phi = [((ord(a)*37)%360)-180 for a in clean_protein]
+            psi = [((ord(a)*73)%360)-180 for a in clean_protein]
             fig, ax = plt.subplots()
             ax.scatter(phi, psi)
             ax.axhline(0, color="gray")
@@ -169,212 +211,238 @@ if folder == "Bioinformatics":
             ax.set_xlabel("Phi Angle")
             ax.set_ylabel("Psi Angle")
             st.pyplot(fig)
+            plt.close(fig)
+            if dna2:
+                length = min(len(dna), len(dna2), 30)
+                fig, ax = plt.subplots(figsize=(10,3))
+                colors = {"A":"green","T":"red","G":"orange","C":"blue"}
+                for i in range(length):
+                    y = 0
+                    for base, cnt in Counter([dna[i], dna2[i]]).items():
+                        height = cnt/2
+                        ax.text(i, y+height/2, base, ha="center", va="center", fontsize=10+height*14, color=colors[base], fontweight="bold")
+                        y += height
+                ax.set_xlim(-1, length)
+                ax.set_ylim(0, 1.1)
+                ax.set_title("Sequence Logo")
+                ax.set_xlabel("Position")
+                ax.set_ylabel("Frequency")
+                st.pyplot(fig)
+                plt.close(fig)
+                fig, ax = plt.subplots()
+                ax.plot([0,1,1,2], [0,0,1,1])
+                ax.plot([0,1,1,2], [2,2,1,1])
+                ax.set_yticks([0,2])
+                ax.set_yticklabels(["Sequence 1 / 2 Group", "Reverse Complement"])
+                ax.set_title("Phylogenetic Tree")
+                st.pyplot(fig)
+                plt.close(fig)
 
-        length = min(len(dna), len(dna2), 30)
-        fig, ax = plt.subplots(figsize=(10, 3))
-        colors = {"A":"green","T":"red","G":"orange","C":"blue"}
-        for i in range(length):
-            bases = Counter([dna[i], dna2[i]])
-            y = 0
-            for base, count in bases.items():
-                height = count / 2
-                ax.text(i, y + height/2, base, ha="center", va="center", fontsize=10 + height*14, color=colors[base], fontweight="bold")
-                y += height
-        ax.set_xlim(-1, length)
-        ax.set_ylim(0, 1.1)
-        ax.set_title("Sequence Logo")
-        ax.set_xlabel("Position")
-        ax.set_ylabel("Frequency")
-        st.pyplot(fig)
+            show_all_results(results, "Bioinformatics_Full_Report.txt")
 
-# ================= CHEMOINFORMATICS =================
 else:
-    st.header("Chemoinformatics - All Results Automatic")
-    smiles = st.text_input("Enter SMILES", "CC(=O)OC1=CC=CC=C1C(=O)O")
-    smiles2 = st.text_input("Enter Second SMILES", "CCO")
-    multiple_input = st.text_area("Multiple SMILES (one per line)", "CCO\nCC(=O)OC1=CC=CC=C1C(=O)O\nCN1C=NC2=C1C(=O)N(C(=O)N2C)C\nCC(C)Cc1ccc(cc1)C(C)C(=O)O")
-    mol = Chem.MolFromSmiles(smiles)
-    mol2 = Chem.MolFromSmiles(smiles2)
-
-    if mol is None:
-        st.error("Invalid SMILES. Please enter a correct SMILES structure.")
+    st.header("Chemoinformatics - Full Analysis")
+    input_type = st.radio("Select Input Type", ["Single SMILES", "Second SMILES", "Multiple SMILES"], horizontal=True)
+    smiles = "CC(=O)OC1=CC=CC=C1C(=O)O"
+    smiles2 = "CCO"
+    multiple_input = ""
+    run = False
+    if input_type == "Single SMILES":
+        smiles = st.text_input("Enter SMILES", smiles)
+        run = st.button("Analyse Single SMILES - Show All Results")
+    elif input_type == "Second SMILES":
+        smiles = st.text_input("Enter First SMILES", smiles)
+        smiles2 = st.text_input("Enter Second SMILES", smiles2)
+        run = st.button("Analyse Second SMILES - Show All Results")
     else:
-        mw = Descriptors.MolWt(mol)
-        logp = Crippen.MolLogP(mol)
-        hbd = Lipinski.NumHDonors(mol)
-        hba = Lipinski.NumHAcceptors(mol)
-        tpsa = rdMolDescriptors.CalcTPSA(mol)
-        rot = Lipinski.NumRotatableBonds(mol)
-        formula = rdMolDescriptors.CalcMolFormula(mol)
-        qed = Descriptors.qed(mol)
-        violations = sum([mw > 500, logp > 5, hbd > 5, hba > 10])
+        multiple_input = st.text_area("Enter Multiple SMILES (one per line)", "CCO\nCC(=O)OC1=CC=CC=C1C(=O)O\nCN1C=NC2=C1C(=O)N(C(=O)N2C)C\nCC(C)Cc1ccc(cc1)C(C)C(=O)O")
+        lines = [x.strip() for x in multiple_input.splitlines() if x.strip()]
+        smiles = lines[0] if lines else ""
+        run = st.button("Analyse Multiple SMILES - Show All Results")
 
-        st.image(Draw.MolToImage(mol, size=(420,420)), caption="Molecular Structure")
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Molecular Weight", f"{mw:.2f}")
-        c2.metric("LogP", f"{logp:.2f}")
-        c3.metric("TPSA", f"{tpsa:.2f}")
-        c4.metric("Formula", formula)
-
-        try:
-            url = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/" + urllib.parse.quote(smiles) + "/property/IUPACName/JSON"
-            with urllib.request.urlopen(url, timeout=10) as response:
-                data = json.loads(response.read().decode())
-            iupac_name = data["PropertyTable"]["Properties"][0]["IUPACName"]
-        except Exception:
-            iupac_name = "IUPAC name not found in PubChem for this SMILES."
-
-        toxic_patterns = {"Nitro group":"[N+](=O)[O-]","Aniline group":"Nc1ccccc1","Aldehyde group":"[CH]=O","Epoxide group":"C1OC1","Hydrazine group":"NN"}
-        alerts = [name for name, p in toxic_patterns.items() if mol.HasSubstructMatch(Chem.MolFromSmarts(p))]
-        logs = 0.16 - 0.63 * logp - 0.0062 * mw + 0.066 * rot - 0.74
-        solubility = "Highly Soluble" if logs > -2 else "Soluble" if logs > -4 else "Moderately Soluble" if logs > -6 else "Poorly Soluble"
-        bbb = "BBB Positive" if tpsa < 90 and 1 < logp < 4 and mw < 450 and hbd <= 3 else "BBB Negative"
-        effects = []
-        if logp > 4:
-            effects.append("High LogP: Possible liver accumulation")
-        if mw > 500:
-            effects.append("High molecular weight: Possible poor absorption")
-        if tpsa > 140:
-            effects.append("High TPSA: Possible poor cell permeability")
-        pains = ["c1ccc(O)c(O)c1", "C(=O)C(=O)", "NN", "[N+](=O)[O-]"]
-        pains_found = [p for p in pains if mol.HasSubstructMatch(Chem.MolFromSmarts(p))]
-        gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
-        similarity_text = "Invalid second SMILES."
-        if mol2 is not None:
-            sim = DataStructs.TanimotoSimilarity(gen.GetFingerprint(mol), gen.GetFingerprint(mol2))
-            similarity_text = f"Similarity Score: {sim:.3f}\nSimilarity: {sim*100:.2f}%"
-        bond_lines = [f"{b.GetBeginAtomIdx()} {b.GetBeginAtom().GetSymbol()} - {b.GetEndAtomIdx()} {b.GetEndAtom().GetSymbol()} : {b.GetBondType()}" for b in mol.GetBonds()]
-        qsar_score = 5 - abs(logp - 2.5) - max(0, mw - 500) / 100 - max(0, tpsa - 140) / 50
-        mol3d = Chem.AddHs(mol)
-        AllChem.EmbedMolecule(mol3d, AllChem.ETKDG())
-        conf = mol3d.GetConformer()
-        coords = []
-        for atom in mol3d.GetAtoms():
-            pos = conf.GetAtomPosition(atom.GetIdx())
-            coords.append(f"{atom.GetSymbol()} : X={pos.x:.2f}, Y={pos.y:.2f}, Z={pos.z:.2f}")
-        sa_score = min(10, 1 + rot * 0.4 + mol.GetNumAtoms() * 0.08)
-        groups = {"Alcohol":"[OH]","Carboxylic Acid":"C(=O)O","Amine":"[NH2]","Ketone":"C(=O)C","Ester":"C(=O)OC","Phenol":"c[OH]","Aldehyde":"[CH]=O","Amide":"C(=O)N"}
-        found_groups = [name for name, p in groups.items() if mol.HasSubstructMatch(Chem.MolFromSmarts(p))]
-        scaffold = MurckoScaffold.GetScaffoldForMol(mol)
-        centers = Chem.FindMolChiralCenters(mol, includeUnassigned=True)
-        fragments = BRICS.BRICSDecompose(mol)
-
-        tail_lines = ["TAIL FOUND - SINGLE BOND ANALYSIS", ""]
-        if mol2 is not None:
-            for label, m in [("First SMILES", mol), ("Second SMILES", mol2)]:
-                tail_lines.append(label + ": " + Chem.MolToSmiles(m))
-                count = 0
-                for bond in m.GetBonds():
-                    if bond.GetBondType() == Chem.BondType.SINGLE:
-                        count += 1
-                        a = bond.GetBeginAtom()
-                        b = bond.GetEndAtom()
-                        tail_lines.append(f"Single Bond {count}: Atom {a.GetIdx()} ({a.GetSymbol()}) - Atom {b.GetIdx()} ({b.GetSymbol()})")
-                tail_lines.append(f"Total Single Bonds: {count}")
-                tail_lines.append("")
+    if run:
+        mol = Chem.MolFromSmiles(smiles) if smiles else None
+        mol2 = Chem.MolFromSmiles(smiles2) if input_type == "Second SMILES" and smiles2 else None
+        if mol is None:
+            st.error("Invalid SMILES. Please enter a correct SMILES structure.")
         else:
-            tail_lines.append("Invalid second SMILES.")
-
-        rows = []
-        screen_rows = []
-        cluster_mols = []
-        cluster_labels = []
-        for smi in multiple_input.splitlines():
-            m = Chem.MolFromSmiles(smi.strip())
-            if m:
-                cluster_mols.append(m)
-                cluster_labels.append(smi.strip())
-                rows.append({"SMILES":smi.strip(),"Formula":rdMolDescriptors.CalcMolFormula(m),"MW":round(Descriptors.MolWt(m),2),"LogP":round(Crippen.MolLogP(m),2),"HBD":Lipinski.NumHDonors(m),"HBA":Lipinski.NumHAcceptors(m),"TPSA":round(rdMolDescriptors.CalcTPSA(m),2)})
-                m_violations = sum([Descriptors.MolWt(m) > 500, Crippen.MolLogP(m) > 5, Lipinski.NumHDonors(m) > 5, Lipinski.NumHAcceptors(m) > 10])
-                screen_rows.append({"SMILES":smi.strip(),"QED":round(Descriptors.qed(m),3),"Violations":m_violations,"Screening Score":round(Descriptors.qed(m)*100 - m_violations*15,2)})
-        multiple_df = pd.DataFrame(rows)
-        screen_df = pd.DataFrame(screen_rows).sort_values("Screening Score", ascending=False)
-        screen_df.insert(0, "Rank", range(1, len(screen_df)+1))
-
-        fps = [gen.GetFingerprint(m) for m in cluster_mols]
-        clusters = []
-        used = set()
-        for i in range(len(cluster_mols)):
-            if i in used:
-                continue
-            group = [cluster_labels[i]]
-            used.add(i)
-            for j in range(i+1, len(cluster_mols)):
-                if j not in used and DataStructs.TanimotoSimilarity(fps[i], fps[j]) >= 0.4:
-                    group.append(cluster_labels[j])
-                    used.add(j)
-            clusters.append(group)
-        cluster_lines = []
-        for i, group in enumerate(clusters, 1):
-            cluster_lines.append(f"Cluster {i}:")
-            for item in group:
-                cluster_lines.append("- " + item)
-
-        docking_score = -4 - logp * 0.8 - hba * 0.25 - hbd * 0.35 + rot * 0.15 + max(0, mw - 500) * 0.01
-        docking_result = "Strong Binding" if docking_score < -8 else "Moderate Binding" if docking_score < -6 else "Weak Binding"
-        if mol.HasSubstructMatch(Chem.MolFromSmarts("C(=O)O")):
-            pka, logd, nature = 4.5, logp - 2.0, "Acidic compound"
-        elif mol.HasSubstructMatch(Chem.MolFromSmarts("[NH2]")):
-            pka, logd, nature = 9.5, logp - 1.5, "Basic compound"
-        elif mol.HasSubstructMatch(Chem.MolFromSmarts("c[OH]")):
-            pka, logd, nature = 10.0, logp - 0.3, "Weakly acidic phenol"
-        else:
-            pka, logd, nature = 7.0, logp, "Mostly neutral compound"
-
-        reaction_text = "Invalid second SMILES."
-        if mol2 is not None:
-            rxn = rdChemReactions.ReactionFromSmarts("[C:1](=[O:2])[OH:3].[C:4][OH:5]>>[C:1](=[O:2])[O:5][C:4]")
-            products = rxn.RunReactants((mol, mol2))
-            if not products:
-                products = rxn.RunReactants((mol2, mol))
-            if products:
-                product = products[0][0]
-                Chem.SanitizeMol(product)
-                reaction_text = f"Reaction Type: Esterification\nPredicted Product SMILES: {Chem.MolToSmiles(product)}"
+            mw = Descriptors.MolWt(mol)
+            logp = Crippen.MolLogP(mol)
+            hbd = Lipinski.NumHDonors(mol)
+            hba = Lipinski.NumHAcceptors(mol)
+            tpsa = rdMolDescriptors.CalcTPSA(mol)
+            rot = Lipinski.NumRotatableBonds(mol)
+            formula = rdMolDescriptors.CalcMolFormula(mol)
+            qed = Descriptors.qed(mol)
+            st.image(Draw.MolToImage(mol, size=(420,420)), caption="Molecular Structure")
+            a,b,c,d = st.columns(4)
+            a.metric("Molecular Weight", f"{mw:.2f}")
+            b.metric("LogP", f"{logp:.2f}")
+            c.metric("TPSA", f"{tpsa:.2f}")
+            d.metric("Formula", formula)
+            results = []
+            violations = sum([mw>500, logp>5, hbd>5, hba>10])
+            results.append(("Lipinski Rule", f"Formula: {formula}\nMolecular Weight: {mw:.2f} Da (Limit 500)\nLogP: {logp:.2f} (Limit 5)\nH-Bond Donors: {hbd} (Limit 5)\nH-Bond Acceptors: {hba} (Limit 10)\nViolations: {violations}\nResult: {'PASS - Drug-like molecule' if violations<=1 else 'FAIL - Not drug-like'}"))
+            try:
+                url = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/" + urllib.parse.quote(smiles, safe="") + "/property/IUPACName/JSON"
+                with urllib.request.urlopen(url, timeout=10) as response:
+                    data = json.loads(response.read().decode())
+                iupac = data["PropertyTable"]["Properties"][0]["IUPACName"]
+            except Exception:
+                iupac = "IUPAC name not found in PubChem for this SMILES."
+            results.append(("IUPAC Name", f"SMILES: {smiles}\nFormula: {formula}\nIUPAC Name: {iupac}"))
+            patterns = {"Nitro group":"[N+](=O)[O-]","Aniline group":"Nc1ccccc1","Aldehyde group":"[CH]=O","Epoxide group":"C1OC1","Hydrazine group":"NN"}
+            alerts = [name for name,p in patterns.items() if mol.HasSubstructMatch(Chem.MolFromSmarts(p))]
+            results.append(("Toxicity Prediction", "Possible toxicity alerts:\n" + "\n".join(alerts) if alerts else "No major structural toxicity alerts found."))
+            logs = 0.16 - 0.63*logp - 0.0062*mw + 0.066*rot - 0.74
+            results.append(("Solubility", f"Predicted LogS: {logs:.2f}\nResult: {'Highly Soluble' if logs>-2 else 'Soluble' if logs>-4 else 'Moderately Soluble' if logs>-6 else 'Poorly Soluble'}"))
+            results.append(("BBB Prediction", f"LogP: {logp:.2f}\nTPSA: {tpsa:.2f}\nMolecular Weight: {mw:.2f}\nH-Bond Donors: {hbd}\nResult: {'BBB Positive' if tpsa<90 and 1<logp<4 and mw<450 and hbd<=3 else 'BBB Negative'}"))
+            effects = []
+            if logp > 4: effects.append("High LogP: Possible liver accumulation")
+            if mw > 500: effects.append("High molecular weight: Possible poor absorption")
+            if tpsa > 140: effects.append("High TPSA: Possible poor cell permeability")
+            results.append(("Side Effects", "\n".join(effects) if effects else "No major side effect alerts found."))
+            results.append(("ADMET Prediction", f"Absorption: {'High' if tpsa<140 and logp<5 else 'Low'}\nDistribution LogP: {logp:.2f}\nMetabolism Risk: {'High' if logp>4 else 'Moderate'}\nExcretion: {'Slow' if mw>500 else 'Normal'}"))
+            pains = ["c1ccc(O)c(O)c1","C(=O)C(=O)","NN","[N+](=O)[O-]"]
+            results.append(("PAINS Alert", "PAINS alert found." if any(mol.HasSubstructMatch(Chem.MolFromSmarts(p)) for p in pains) else "No PAINS alert found."))
+            bond_lines = [f"{x.GetBeginAtomIdx()} {x.GetBeginAtom().GetSymbol()} - {x.GetEndAtomIdx()} {x.GetEndAtom().GetSymbol()} : {x.GetBondType()}" for x in mol.GetBonds()]
+            results.append(("Bond Analysis", "\n".join(bond_lines)))
+            qsar = 5 - abs(logp-2.5) - max(0,mw-500)/100 - max(0,tpsa-140)/50
+            results.append(("QSAR Model", f"QSAR Activity Score: {qsar:.2f}\nPrediction: {'Active' if qsar>3 else 'Moderate / Low Activity'}"))
+            mol3d = Chem.AddHs(mol)
+            if AllChem.EmbedMolecule(mol3d, AllChem.ETKDG()) == -1:
+                results.append(("3D Structure", "3D structure could not be generated for this molecule."))
             else:
-                reaction_text = "No supported reaction found.\nTry acid CC(=O)O with alcohol CCO."
+                conf = mol3d.GetConformer()
+                coords = []
+                for atom in mol3d.GetAtoms():
+                    pos = conf.GetAtomPosition(atom.GetIdx())
+                    coords.append(f"{atom.GetSymbol()} : X={pos.x:.2f}, Y={pos.y:.2f}, Z={pos.z:.2f}")
+                results.append(("3D Structure", "3D Coordinates:\n" + "\n".join(coords)))
+            results.append(("Drug Likeness", f"QED Score: {qed:.3f}\nResult: {'Excellent drug-like' if qed>0.67 else 'Moderate drug-like' if qed>0.34 else 'Poor drug-like'}"))
+            sa = min(10, 1 + rot*0.4 + mol.GetNumAtoms()*0.08)
+            results.append(("Synthetic Accessibility", f"Score: {sa:.2f} / 10\nResult: {'Easy to synthesize' if sa<4 else 'Moderate' if sa<7 else 'Difficult to synthesize'}"))
+            results.append(("hERG Toxicity", f"LogP: {logp:.2f}\nMolecular Weight: {mw:.2f}\nResult: {'High hERG risk' if logp>3.7 and mw>350 else 'Low hERG risk'}"))
+            groups = {"Alcohol":"[OH]","Carboxylic Acid":"C(=O)O","Amine":"[NH2]","Ketone":"C(=O)C","Ester":"C(=O)OC","Phenol":"c[OH]","Aldehyde":"[CH]=O","Amide":"C(=O)N"}
+            found = [name for name,p in groups.items() if mol.HasSubstructMatch(Chem.MolFromSmarts(p))]
+            results.append(("Functional Group Analysis", "Functional Groups Found:\n" + ("\n".join(found) if found else "None detected")))
+            results.append(("Bioavailability Radar", f"Molecular Weight: {mw:.2f}\nLogP: {logp:.2f}\nH-Bond Donors: {hbd}\nH-Bond Acceptors: {hba}\nTPSA: {tpsa:.2f}\nRotatable Bonds: {rot}"))
+            scaffold = MurckoScaffold.GetScaffoldForMol(mol)
+            if scaffold.GetNumAtoms() == 0:
+                results.append(("Scaffold Analysis", "No ring scaffold found for this molecule."))
+            else:
+                st.image(Draw.MolToImage(scaffold, size=(350,350)), caption="Murcko Scaffold")
+                results.append(("Scaffold Analysis", f"Scaffold SMILES: {Chem.MolToSmiles(scaffold)}\nScaffold Atoms: {scaffold.GetNumAtoms()}"))
+            centers = Chem.FindMolChiralCenters(mol, includeUnassigned=True)
+            results.append(("Stereochemistry", f"Chiral Centers: {centers if centers else 'No chiral center found'}\nIsomeric SMILES: {Chem.MolToSmiles(mol, isomericSmiles=True)}"))
+            fragments = BRICS.BRICSDecompose(mol)
+            results.append(("Fragment Analysis", "Fragments Found:\n" + "\n".join(fragments) if fragments else "No fragments found."))
+            docking = -4 - logp*0.8 - hba*0.25 - hbd*0.35 + rot*0.15 + max(0,mw-500)*0.01
+            results.append(("Docking Score Estimator", f"Estimated Docking Score: {docking:.2f} kcal/mol\nResult: {'Strong Binding' if docking<-8 else 'Moderate Binding' if docking<-6 else 'Weak Binding'}\nNote: Basic estimation only."))
+            if mol.HasSubstructMatch(Chem.MolFromSmarts("C(=O)O")):
+                pka, logd, nature = 4.5, logp-2.0, "Acidic compound"
+            elif mol.HasSubstructMatch(Chem.MolFromSmarts("[NH2]")):
+                pka, logd, nature = 9.5, logp-1.5, "Basic compound"
+            elif mol.HasSubstructMatch(Chem.MolFromSmarts("c[OH]")):
+                pka, logd, nature = 10.0, logp-0.3, "Weakly acidic phenol"
+            else:
+                pka, logd, nature = 7.0, logp, "Mostly neutral compound"
+            results.append(("pKa / LogD Prediction", f"Nature: {nature}\nEstimated pKa: {pka}\nLogP: {logp:.2f}\nEstimated LogD at pH 7.4: {logd:.2f}"))
+            if mol2 is not None:
+                gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+                sim = DataStructs.TanimotoSimilarity(gen.GetFingerprint(mol), gen.GetFingerprint(mol2))
+                results.append(("Similarity Checker", f"Similarity Score: {sim:.3f}\nSimilarity: {sim*100:.2f}%"))
+                tail = []
+                for label, m in [("First SMILES", mol), ("Second SMILES", mol2)]:
+                    single = [x for x in m.GetBonds() if x.GetBondType() == Chem.BondType.SINGLE]
+                    tail.append(f"{label}: {Chem.MolToSmiles(m)}\nTotal Single Bonds: {len(single)}")
+                results.append(("Tail Found", "\n\n".join(tail)))
+                rxn = rdChemReactions.ReactionFromSmarts("[C:1](=[O:2])[OH:3].[C:4][OH:5]>>[C:1](=[O:2])[O:5][C:4]")
+                products = rxn.RunReactants((mol, mol2)) or rxn.RunReactants((mol2, mol))
+                if products:
+                    try:
+                        product = products[0][0]
+                        Chem.SanitizeMol(product)
+                        st.image(Draw.MolToImage(product, size=(350,350)), caption="Predicted Product")
+                        results.append(("Reaction Prediction", f"Reaction Type: Esterification\nReactant 1: {smiles}\nReactant 2: {smiles2}\nPredicted Product SMILES: {Chem.MolToSmiles(product)}"))
+                    except Exception:
+                        results.append(("Reaction Prediction", "Product could not be generated."))
+                else:
+                    results.append(("Reaction Prediction", "No supported reaction found.\nTry acid: CC(=O)O\nTry alcohol: CCO"))
+            if input_type == "Multiple SMILES":
+                rows, invalid, mols, labels = [], [], [], []
+                for smi in multiple_input.splitlines():
+                    smi = smi.strip()
+                    if not smi:
+                        continue
+                    m = Chem.MolFromSmiles(smi)
+                    if m is None:
+                        invalid.append(smi)
+                        continue
+                    mols.append(m)
+                    labels.append(smi)
+                    m_mw, m_logp = Descriptors.MolWt(m), Crippen.MolLogP(m)
+                    v = sum([m_mw>500, m_logp>5, Lipinski.NumHDonors(m)>5, Lipinski.NumHAcceptors(m)>10])
+                    rows.append({"SMILES":smi,"Formula":rdMolDescriptors.CalcMolFormula(m),"MW":round(m_mw,2),"LogP":round(m_logp,2),"HBD":Lipinski.NumHDonors(m),"HBA":Lipinski.NumHAcceptors(m),"TPSA":round(rdMolDescriptors.CalcTPSA(m),2),"QED":round(Descriptors.qed(m),3),"Violations":v,"Screening Score":round(Descriptors.qed(m)*100-v*15,2)})
+                if invalid:
+                    st.warning("Invalid SMILES: " + ", ".join(invalid))
+                if rows:
+                    df = pd.DataFrame(rows)
+                    st.subheader("Multiple SMILES Table")
+                    st.dataframe(df)
+                    results.append(("Multiple SMILES", df.to_string(index=False)))
+                    screen = df.sort_values("Screening Score", ascending=False).copy()
+                    screen.insert(0, "Rank", range(1, len(screen)+1))
+                    st.subheader("Virtual Screening Table")
+                    st.dataframe(screen)
+                    fig, ax = plt.subplots()
+                    ax.bar(screen["Rank"].astype(str), screen["Screening Score"])
+                    ax.set_title("Virtual Screening Score")
+                    ax.set_xlabel("Rank")
+                    ax.set_ylabel("Screening Score")
+                    st.pyplot(fig)
+                    plt.close(fig)
+                    results.append(("Virtual Screening", "Best Compound Rank 1 is the top drug candidate.\n\n" + screen.to_string(index=False)))
+                    gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+                    fps = [gen.GetFingerprint(m) for m in mols]
+                    clusters, used = [], set()
+                    for i in range(len(mols)):
+                        if i in used:
+                            continue
+                        group = [labels[i]]
+                        used.add(i)
+                        for j in range(i+1, len(mols)):
+                            if j not in used and DataStructs.TanimotoSimilarity(fps[i], fps[j]) >= 0.4:
+                                group.append(labels[j])
+                                used.add(j)
+                        clusters.append(group)
+                    cluster_text = []
+                    for i, group in enumerate(clusters, 1):
+                        cluster_text.append(f"Cluster {i}:")
+                        cluster_text.extend("- " + x for x in group)
+                    results.append(("Compound Clustering", "\n".join(cluster_text)))
 
-        results = {
-            "Lipinski Rule": f"Formula: {formula}\nMolecular Weight: {mw:.2f} Da (Limit 500)\nLogP: {logp:.2f} (Limit 5)\nH-Bond Donors: {hbd} (Limit 5)\nH-Bond Acceptors: {hba} (Limit 10)\nViolations: {violations}\nResult: {'PASS - Drug-like' if violations <= 1 else 'FAIL - Not drug-like'}",
-            "IUPAC Name": f"SMILES: {smiles}\nFormula: {formula}\nIUPAC Name: {iupac_name}",
-            "Toxicity Prediction": "Possible toxicity alerts: " + ", ".join(alerts) if alerts else "No major structural toxicity alerts found.",
-            "Solubility": f"Predicted LogS: {logs:.2f}\nResult: {solubility}",
-            "BBB Prediction": f"LogP: {logp:.2f}\nTPSA: {tpsa:.2f}\nMolecular Weight: {mw:.2f}\nResult: {bbb}",
-            "Side Effects": "\n".join(effects) if effects else "No major side effect alerts found.",
-            "ADMET Prediction": f"Absorption: {'High' if tpsa < 140 and logp < 5 else 'Low'}\nDistribution LogP: {logp:.2f}\nMetabolism Risk: {'High' if logp > 4 else 'Moderate'}\nExcretion: {'Slow' if mw > 500 else 'Normal'}",
-            "PAINS Alert": "PAINS alert found." if pains_found else "No PAINS alert found.",
-            "Similarity Checker": similarity_text,
-            "Bond Analysis": "\n".join(bond_lines),
-            "QSAR Model": f"QSAR Activity Score: {qsar_score:.2f}\nPrediction: {'Active' if qsar_score > 3 else 'Moderate / Low Activity'}",
-            "3D Structure": "3D Coordinates:\n" + "\n".join(coords),
-            "Drug Likeness": f"QED Score: {qed:.3f}\nResult: {'Excellent drug-like' if qed > 0.67 else 'Moderate drug-like' if qed > 0.34 else 'Poor drug-like'}",
-            "Synthetic Accessibility": f"Score: {sa_score:.2f} / 10\nResult: {'Easy to synthesize' if sa_score < 4 else 'Moderate' if sa_score < 7 else 'Difficult to synthesize'}",
-            "hERG Toxicity": f"LogP: {logp:.2f}\nMolecular Weight: {mw:.2f}\nResult: {'High hERG risk' if logp > 3.7 and mw > 350 else 'Low hERG risk'}",
-            "Functional Group Analysis": "Functional Groups Found: " + (", ".join(found_groups) if found_groups else "None detected"),
-            "Bioavailability Radar": f"MW: {mw:.2f}\nLogP: {logp:.2f}\nHBD: {hbd}\nHBA: {hba}\nTPSA: {tpsa:.2f}\nRotatable Bonds: {rot}",
-            "Multiple SMILES": multiple_df.to_string(index=False),
-            "Scaffold Analysis": f"Scaffold SMILES: {Chem.MolToSmiles(scaffold)}\nScaffold Atoms: {scaffold.GetNumAtoms()}",
-            "Stereochemistry": f"Chiral Centers: {centers if centers else 'No chiral center found'}\nIsomeric SMILES: {Chem.MolToSmiles(mol, isomericSmiles=True)}",
-            "Fragment Analysis": "Fragments Found:\n" + "\n".join(fragments) if fragments else "No fragments found.",
-            "Tail Found": "\n".join(tail_lines),
-            "Virtual Screening": screen_df.to_string(index=False),
-            "Compound Clustering": "\n".join(cluster_lines),
-            "Docking Score Estimator": f"Estimated Docking Score: {docking_score:.2f} kcal/mol\nResult: {docking_result}",
-            "pKa / LogD Prediction": f"Nature: {nature}\nEstimated pKa: {pka}\nLogP: {logp:.2f}\nEstimated LogD at pH 7.4: {logd:.2f}",
-            "Reaction Prediction": reaction_text
-        }
-        show_all(results, "Chemoinformatics Report")
+            st.subheader("Graphs")
+            g1, g2 = st.columns(2)
+            with g1:
+                labels = ["MW","LogP","HBD","HBA","TPSA","RotBonds"]
+                values = [mw/500, max(logp,0)/5, hbd/5, hba/10, tpsa/140, rot/10]
+                values = values + values[:1]
+                angles = np.linspace(0, 2*np.pi, len(labels), endpoint=False).tolist()
+                angles = angles + angles[:1]
+                fig, ax = plt.subplots(subplot_kw=dict(polar=True))
+                ax.plot(angles, values)
+                ax.fill(angles, values, alpha=0.25)
+                ax.set_xticks(angles[:-1])
+                ax.set_xticklabels(labels)
+                ax.set_title("Bioavailability Radar")
+                st.pyplot(fig)
+                plt.close(fig)
+            with g2:
+                fig, ax = plt.subplots()
+                ax.bar(["MW / 10", "LogP x 10", "TPSA / 10", "QED x 100"], [mw/10, logp*10, tpsa/10, qed*100])
+                ax.set_title("Molecular Properties")
+                st.pyplot(fig)
+                plt.close(fig)
 
-        st.subheader("Bioavailability Radar - Automatic")
-        labels = ["MW","LogP","HBD","HBA","TPSA","RotBonds"]
-        values = [mw/500, max(logp,0)/5, hbd/5, hba/10, tpsa/140, rot/10]
-        values = values + values[:1]
-        angles = np.linspace(0, 2*np.pi, len(labels), endpoint=False).tolist()
-        angles = angles + angles[:1]
-        fig, ax = plt.subplots(subplot_kw=dict(polar=True))
-        ax.plot(angles, values)
-        ax.fill(angles, values, alpha=0.25)
-        ax.set_xticks(angles[:-1])
-        ax.set_xticklabels(labels)
-        ax.set_title("Bioavailability Radar")
-        st.pyplot(fig)
+            show_all_results(results, "Chemoinformatics_Full_Report.txt")
